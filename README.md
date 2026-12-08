@@ -18,7 +18,7 @@
 - **Batch** — drop many photos or a whole folder at once.
 - **Fast and high-quality modes** — `u2netp` for speed, `u2net` for quality, `birefnet-general` for the best results (slow on CPU).
 - **Before/after preview** with a transparency checkerboard.
-- **PNG or WebP** output, alpha matting for hair and fur.
+- **PNG or WebP** output, with optional edge cleanup or alpha matting.
 - **Free forever** — MIT licence, no watermark, no image limits.
 
 ---
@@ -111,9 +111,13 @@ Model files (official rembg release assets):
 
 1. Drag photos (or a folder) onto the window.
 2. Pick a model — **Fast (u2netp)** is the default.
-3. Choose the output folder and PNG/WebP.
-4. Click **Remove background**.
-5. Results are saved as `<name>_nobg.png`; the preview shows the cutout on a checkerboard.
+3. **Edge refinement:** *Off* for big batches, *Clean edges* for a cheap
+   improvement, *Alpha matting* only for a few photos (it is much slower).
+4. Choose the output folder and PNG/WebP.
+5. Click **Remove background**. A batch can be stopped with **Cancel** (it
+   finishes the current image first); failures are listed at the end.
+6. Results are saved as `<name>_nobg.png`; the preview shows the cutout on a checkerboard.
+   **Open output folder** takes you straight to the files.
 
 ---
 
@@ -140,6 +144,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt      # rembg[cpu]
 python remove_bg.py photo.jpg        # stage 1: one image
 python compare_models.py photos/ --models u2netp u2net   # stage 2
+python bench_quality.py photos/      # compare edge-refinement options
 pip install -r requirements-build.txt
 python app.py                        # stage 3: GUI
 ```

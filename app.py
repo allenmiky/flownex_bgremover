@@ -23,10 +23,10 @@ import sys
 from pathlib import Path
 
 from PIL import Image
-from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtCore import Qt, QThread, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout,
+    QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QMainWindow, QMessageBox,
     QProgressBar, QPushButton, QVBoxLayout, QWidget,
 )
@@ -42,6 +42,13 @@ MODELS = {
 }
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 DEFAULT_OUTPUT = Path.home() / "Pictures" / "flownex_nobg"
+
+# UI label -> (alpha_matting, post_process_mask)
+REFINEMENTS = {
+    "Off (fastest)": (False, False),
+    "Clean edges (fast)": (False, True),
+    "Alpha matting (slow)": (True, False),
+}
 
 
 # --- helpers ---------------------------------------------------------------
@@ -66,7 +73,7 @@ def unique_path(folder: Path, stem: str, suffix: str) -> Path:
 
 
 def process_image(session, source: Path, out_dir: Path, fmt: str,
-                  alpha_matting: bool) -> Path:
+                  alpha_matting: bool, post_process_mask: bool = False) -> Path:
     """Remove the background from one photo and save it. Returns output path."""
     from rembg import remove
 
@@ -78,6 +85,7 @@ def process_image(session, source: Path, out_dir: Path, fmt: str,
         source.read_bytes(),
         session=session,
         alpha_matting=alpha_matting,
+        post_process_mask=post_process_mask,
     )
 
     if suffix == ".png":
@@ -100,13 +108,15 @@ class Worker(QThread):
     done = Signal(int, int)            # succeeded, failed
 
     def __init__(self, files: list[Path], model: str, out_dir: Path,
-                 fmt: str, alpha_matting: bool) -> None:
+                 fmt: str, alpha_matting: bool,
+                 post_process_mask: bool = False) -> None:
         super().__init__()
         self.files = files
         self.model = model
         self.out_dir = out_dir
         self.fmt = fmt
         self.alpha_matting = alpha_matting
+        self.post_process_mask = post_process_mask
 
     def run(self) -> None:
         ok = failed = 0
@@ -123,7 +133,7 @@ class Worker(QThread):
                 self.progress.emit(index - 1, len(self.files), path.name)
                 try:
                     out = process_image(session, path, self.out_dir, self.fmt,
-                                        self.alpha_matting)
+                                        self.alpha_matting, self.post_process_mask)
                     self.saved.emit(str(path), str(out))
                     ok += 1
                 except Exception as exc:  # one bad photo must not kill the batch
@@ -204,6 +214,8 @@ class MainWindow(QMainWindow):
         self.files: list[Path] = []
         self.outputs: dict[str, str] = {}   # input path -> last output path
         self.worker: Worker | None = None
+        self._problems: list[str] = []      # per-file errors of the last run
+        self._cancel_requested = False
 
         central = QWidget()
         root = QHBoxLayout(central)
@@ -254,8 +266,15 @@ class MainWindow(QMainWindow):
         self.model_box.addItems(MODELS.keys())
         layout.addWidget(self.model_box)
 
-        self.alpha_check = QCheckBox("Alpha matting (slower, softer hair edges)")
-        layout.addWidget(self.alpha_check)
+        layout.addWidget(QLabel("Edge refinement"))
+        self.refine_box = QComboBox()
+        self.refine_box.addItems(REFINEMENTS.keys())
+        self.refine_box.setToolTip(
+            "Off: fastest.\n"
+            "Clean edges: removes small mask specks (fast).\n"
+            "Alpha matting: softest hair/fur edges, much slower on big photos."
+        )
+        layout.addWidget(self.refine_box)
 
         layout.addWidget(QLabel("Output format"))
         self.format_box = QComboBox()
@@ -278,10 +297,21 @@ class MainWindow(QMainWindow):
         self.status = QLabel("Ready")
         layout.addWidget(self.status)
 
+        button_row = QHBoxLayout()
         self.run_button = QPushButton("Remove background")
         self.run_button.setMinimumHeight(42)
         self.run_button.clicked.connect(self.start_processing)
-        layout.addWidget(self.run_button)
+        self.cancel_button = QPushButton("Cancel")
+        self.cancel_button.setMinimumHeight(42)
+        self.cancel_button.setEnabled(False)
+        self.cancel_button.clicked.connect(self.cancel_processing)
+        button_row.addWidget(self.run_button, stretch=2)
+        button_row.addWidget(self.cancel_button, stretch=1)
+        layout.addLayout(button_row)
+
+        self.open_button = QPushButton("Open output folder")
+        self.open_button.clicked.connect(self.open_output_folder)
+        layout.addWidget(self.open_button)
 
         return panel
 
@@ -357,6 +387,7 @@ class MainWindow(QMainWindow):
     def _update_buttons(self) -> None:
         busy = self.worker is not None and self.worker.isRunning()
         self.run_button.setEnabled(bool(self.files) and not busy)
+        self.cancel_button.setEnabled(busy)
 
     # --- preview -----------------------------------------------------------
 
@@ -376,18 +407,24 @@ class MainWindow(QMainWindow):
 
         out_dir = Path(self.output_edit.text()).expanduser()
         fmt = "WebP" if self.format_box.currentText().startswith("WebP") else "PNG"
+        alpha, clean = REFINEMENTS[self.refine_box.currentText()]
+
+        self._problems = []
+        self._cancel_requested = False
 
         self.progress.setMaximum(len(self.files))
         self.progress.setValue(0)
         self.status.setText("Starting...")
         self.run_button.setEnabled(False)
+        self.cancel_button.setEnabled(True)
 
         self.worker = Worker(
             files=list(self.files),
             model=MODELS[self.model_box.currentText()],
             out_dir=out_dir,
             fmt=fmt,
-            alpha_matting=self.alpha_check.isChecked(),
+            alpha_matting=alpha,
+            post_process_mask=clean,
         )
         self.worker.progress.connect(self._on_progress)
         self.worker.saved.connect(self._on_saved)
@@ -395,6 +432,19 @@ class MainWindow(QMainWindow):
         self.worker.done.connect(self._on_done)
         self.worker.finished.connect(self._update_buttons)
         self.worker.start()
+
+    def cancel_processing(self) -> None:
+        """Stop after the image that is currently being processed."""
+        if self.worker and self.worker.isRunning():
+            self._cancel_requested = True
+            self.worker.requestInterruption()
+            self.cancel_button.setEnabled(False)
+            self.status.setText("Stopping after the current image...")
+
+    def open_output_folder(self) -> None:
+        folder = Path(self.output_edit.text()).expanduser()
+        folder.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
     def _on_progress(self, done: int, total: int, name: str) -> None:
         self.progress.setMaximum(total)
@@ -409,21 +459,32 @@ class MainWindow(QMainWindow):
                 self.after.set_image(output)
 
     def _on_problem(self, message: str) -> None:
-        self.status.setText("Warning (see details at the end)")
+        self._problems.append(message)
+        self.status.setText(f"Warning: {message.splitlines()[0][:80]}")
 
     def _on_done(self, ok: int, failed: int) -> None:
         self.progress.setValue(self.progress.maximum())
-        if failed:
+        self.cancel_button.setEnabled(False)
+
+        if self._cancel_requested:
+            self.status.setText(f"Cancelled: {ok} image(s) saved")
+        elif failed:
             self.status.setText(f"Finished: {ok} saved, {failed} failed")
-            QMessageBox.warning(
-                self, "Finished with errors",
-                f"{ok} image(s) saved, {failed} failed.\n"
-                "Check the file names and try the failed ones again.",
-            )
+
+            # Show which files failed, with the full error under "Details".
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle("Finished with errors")
+            box.setText(f"{ok} image(s) saved, {failed} failed.")
+            preview = "\n".join("- " + p.splitlines()[0] for p in self._problems[:5])
+            box.setInformativeText("Failed files:\n" + preview)
+            box.setDetailedText("\n\n".join(self._problems))
+            box.exec()
         else:
             self.status.setText(f"Finished: {ok} image(s) saved")
-        self._show_selected_preview()
+
         self.worker = None
+        self._show_selected_preview()
         self._update_buttons()
 
     # --- drag & drop -------------------------------------------------------
