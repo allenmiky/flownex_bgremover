@@ -28,16 +28,23 @@ jobs:
       - name: Build with PyInstaller
         run: python -m PyInstaller --noconfirm --clean Flownex.spec
 
-      - name: Zip the onedir build
+      - name: Build installer (.exe)
         shell: pwsh
         run: |
+          choco install innosetup --no-progress -y
           $tag = "${{ github.ref_name }}"
-          Compress-Archive -Path dist/Flownex/* -DestinationPath "Flownex-$tag-windows-x64.zip"
+          $version = if ($tag -match '^v') { $tag.Substring(1) } else { "0.0.0-dev" }
+          $numeric = ($version -replace '[^0-9.].*$', '')
+          if ($numeric -notmatch '^\d+\.\d+\.\d+') { $numeric = "0.0.0" }
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found" }
+          & $iscc "/DMyAppVersion=$version" "/DMyAppVersionNumeric=$numeric.0" "packaging\windows\Flownex.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: Flownex-*-windows-x64.zip
+          path: dist-installer/Flownex-Setup-*.exe
 
   # -------------------------------------------------------------------- Linux
   # ubuntu-22.04 is intentional: it has glibc 2.35, so the AppImage also runs

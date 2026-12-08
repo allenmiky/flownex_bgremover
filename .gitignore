@@ -12,6 +12,9 @@ AppDir/
 squashfs-root/
 *.AppImage
 
+# Windows installer output
+dist-installer/
+
 # Test files (photos are local, never committed)
 input.jpg
 input.jpeg
@@ -21,3 +24,4 @@ input_nobg.png
 *_nobg.webp
 output/
 test_photos/
+test_hair/

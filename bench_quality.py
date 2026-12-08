@@ -34,6 +34,15 @@ VARIANTS: dict[str, dict] = {
 }
 
 
+def crop_top_center(img: Image.Image) -> Image.Image:
+    """Zoom on the head/hair area (top middle) so fine strands are visible."""
+    width, height = img.size
+    crop_w, crop_h = int(width * 0.55), int(height * 0.38)
+    x0 = (width - crop_w) // 2
+    y0 = int(height * 0.04)
+    return img.crop((x0, y0, x0 + crop_w, y0 + crop_h))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Compare rembg refinement options.")
     parser.add_argument("folder")
@@ -90,6 +99,14 @@ def main() -> None:
             print(f"  {variant:<14} {elapsed:6.1f}s")
 
         make_sheet(original, results, out_root / "compare" / f"{image_path.stem}_compare.png")
+
+        # 1:1-ish hair crop for judging fine strands.
+        make_sheet(
+            crop_top_center(original),
+            {name: crop_top_center(img) for name, img in results.items()},
+            out_root / "compare" / f"{image_path.stem}_detail.png",
+            tile_height=520,
+        )
 
     with open(out_root / "timings.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=["image", "variant", "seconds"])
