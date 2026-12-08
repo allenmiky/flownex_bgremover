@@ -114,8 +114,10 @@ offered in the app on purpose: on a 2-core CPU it takes minutes per photo.
 
 1. Drag photos (or a folder) onto the window.
 2. Pick a model — **Fast (u2netp)** is the default.
-3. **Edge refinement:** *Off* for big batches, *Clean edges* for a cheap
-   improvement, *Alpha matting* only for a few photos (it is much slower).
+3. **Edge refinement:** *Standard* is right for almost everything. *Sharpen
+   edges* also removes small mask specks. *Alpha matting* is only for a few
+   photos (it is much slower). Background colour is always cleaned off soft
+   edges, so blue/green fringes around hair are removed automatically.
 4. Choose the output folder and PNG/WebP.
 5. Click **Remove background**. A batch can be stopped with **Cancel** (it
    finishes the current image first); failures are listed at the end.
@@ -131,17 +133,25 @@ Linux, CPU-only:
 
 | Model | Time per image |
 |---|---|
-| `u2netp` | ~1.5 s |
-| `u2net` | ~2.3 s |
-| `u2net` + clean edges | ~2.7 s |
+| `u2netp` | ~1.5 s (+1.8 s edge clean-up = ~3 s) |
+| `u2net` | ~2.3 s (+1.8 s = ~4 s) |
 | `u2net` + alpha matting | ~5.8 s |
 | `birefnet-general-lite` | 30–50 s |
 
-Hair test (AI portrait with spiky hair, 1254×1254): plain `u2net` left a blue
-background halo on the strands, `+clean` and `+alpha` kept it, while
-`birefnet-general-lite` removed the halo and kept the fine strands. So for
-human hair use **Best hair (slow)** — it is worth the wait for a portrait, not
-for a 45-photo batch.
+Edge clean-up (`decontaminate`) runs on every photo and is what removes the
+background colour left behind on soft edges. Measured on the hair portrait:
+`u2net` alone kept a big blue patch of sky inside the strands, `u2net` +
+clean-up reduced it a lot. It costs ~1–2 s per image.
+
+Hair test (AI portrait with spiky hair, 1254×1254): `u2net`, even with
+`post_process_mask` or alpha matting, left a blue halo on the strands, while
+`birefnet-general-lite` removed it and kept the fine strands. So for the
+hardest hair use **Best hair (slow)** — worth it for one portrait, not for a
+45-photo batch.
+
+Limitation: `u2net` builds its mask at 320×320 pixels, so hair thinner than
+that cannot be recovered by any post-processing. Only a bigger model
+(`birefnet-general-lite` at 1024) helps there.
 
 ---
 

@@ -28,8 +28,15 @@ from compare_models import IMAGE_EXTENSIONS, make_sheet
 
 VARIANTS: dict[str, dict] = {
     "u2net": {"model": "u2net"},
+    "u2net+dc": {"model": "u2net", "decontaminate": True},
     "u2net+clean": {"model": "u2net", "post_process_mask": True},
     "u2net+alpha": {"model": "u2net", "alpha_matting": True},
+    "u2net+alpha-tuned": {
+        "model": "u2net",
+        "alpha_matting": True,
+        "alpha_matting_erode_size": 18,
+        "alpha_matting_foreground_threshold": 200,
+    },
     "birefnet-lite": {"model": "birefnet-general-lite"},
 }
 

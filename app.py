@@ -45,9 +45,11 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 DEFAULT_OUTPUT = Path.home() / "Pictures" / "flownex_nobg"
 
 # UI label -> (alpha_matting, post_process_mask)
+# Background colour spill on soft edges is always removed (decontaminate=True),
+# which is the cheapest big win for hair; alpha matting does its own unmixing.
 REFINEMENTS = {
-    "Off (fastest)": (False, False),
-    "Clean edges (fast)": (False, True),
+    "Standard (fast)": (False, False),
+    "Sharpen edges (fast)": (False, True),
     "Alpha matting (slow)": (True, False),
 }
 
@@ -87,6 +89,9 @@ def process_image(session, source: Path, out_dir: Path, fmt: str,
         session=session,
         alpha_matting=alpha_matting,
         post_process_mask=post_process_mask,
+        # Remove the background colour that bleeds into soft edges (blue/green
+        # fringes on hair). Cheap (~1-2 s) and works with every model.
+        decontaminate=True,
     )
 
     if suffix == ".png":
@@ -279,8 +284,9 @@ class MainWindow(QMainWindow):
         self.refine_box = QComboBox()
         self.refine_box.addItems(REFINEMENTS.keys())
         self.refine_box.setToolTip(
-            "Off: fastest.\n"
-            "Clean edges: removes small mask specks (fast).\n"
+            "Background colour is always cleaned off the edges (stops the blue/green\n"
+            "fringe around hair).\n"
+            "Sharpen edges: removes small mask specks too (fast).\n"
             "Alpha matting: softest hair/fur edges, much slower on big photos."
         )
         layout.addWidget(self.refine_box)
