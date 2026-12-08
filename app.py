@@ -34,11 +34,12 @@ from PySide6.QtWidgets import (
 # --- configuration ---------------------------------------------------------
 
 # Label shown in the dropdown -> rembg model name
+# Sizes are the one-time model download, cached in ~/.rembg/models afterwards.
 MODELS = {
-    "Fast (u2netp)": "u2netp",
-    "High quality (u2net)": "u2net",
-    "People (u2net_human_seg)": "u2net_human_seg",
-    "Best, very slow on CPU (birefnet-general)": "birefnet-general",
+    "Fast — 4 MB": "u2netp",
+    "High quality — 168 MB": "u2net",
+    "People — 168 MB": "u2net_human_seg",
+    "Best hair (slow) — 214 MB": "birefnet-general-lite",
 }
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 DEFAULT_OUTPUT = Path.home() / "Pictures" / "flownex_nobg"
@@ -264,6 +265,14 @@ class MainWindow(QMainWindow):
         layout.addWidget(QLabel("Model"))
         self.model_box = QComboBox()
         self.model_box.addItems(MODELS.keys())
+        self.model_box.setToolTip(
+            "Downloaded once on first use, then works fully offline.\n"
+            "Fast = u2netp (4 MB)\n"
+            "High quality = u2net (168 MB)\n"
+            "People = u2net_human_seg (168 MB)\n"
+            "Best hair = birefnet-general-lite (214 MB)\n"
+            "On old CPUs 'Best hair' can take ~30-60 s per photo."
+        )
         layout.addWidget(self.model_box)
 
         layout.addWidget(QLabel("Edge refinement"))

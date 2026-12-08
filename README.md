@@ -16,7 +16,7 @@
 
 - **Offline** — after the one-time model download, nothing leaves your computer.
 - **Batch** — drop many photos or a whole folder at once.
-- **Fast and high-quality modes** — `u2netp` for speed, `u2net` for quality, `birefnet-general` for the best results (slow on CPU).
+- **Fast and high-quality modes** — `u2netp` for speed, `u2net` for quality, `birefnet-general-lite` for the best hair edges (slow on CPU).
 - **Before/after preview** with a transparency checkerboard.
 - **PNG or WebP** output, with optional edge cleanup or alpha matting.
 - **Free forever** — MIT licence, no watermark, no image limits.
@@ -103,7 +103,10 @@ Model files (official rembg release assets):
 | `u2netp` | 4.6 MB | fast, default |
 | `u2net` | 176 MB | better edges |
 | `u2net_human_seg` | 176 MB | people only |
-| `birefnet-general` | 973 MB | best quality, very slow on CPU |
+| `birefnet-general-lite` | 214 MB | best hair/fur edges, slow on CPU |
+
+Only the model you pick is downloaded. The 928 MB `birefnet-general` is not
+offered in the app on purpose: on a 2-core CPU it takes minutes per photo.
 
 ---
 
@@ -129,10 +132,16 @@ Linux, CPU-only:
 | Model | Time per image |
 |---|---|
 | `u2netp` | ~1.5 s |
-| `u2net` | ~4.0 s |
+| `u2net` | ~2.3 s |
+| `u2net` + clean edges | ~2.7 s |
+| `u2net` + alpha matting | ~5.8 s |
+| `birefnet-general-lite` | 30–50 s |
 
-`birefnet-general` on this class of CPU takes **minutes per photo** — only use it
-for a few important images.
+Hair test (AI portrait with spiky hair, 1254×1254): plain `u2net` left a blue
+background halo on the strands, `+clean` and `+alpha` kept it, while
+`birefnet-general-lite` removed the halo and kept the fine strands. So for
+human hair use **Best hair (slow)** — it is worth the wait for a portrait, not
+for a 45-photo batch.
 
 ---
 
@@ -206,13 +215,11 @@ QT_QPA_PLATFORM=xcb ./Flownex-*.AppImage   # Wayland fallback
 
 ## Releasing
 
-The workflow `.github/workflows/release.yml` builds both artifacts on every
-version tag and attaches them to a GitHub Release:
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
+The workflow `.github/workflows/release.yml` is **manual only** — it does not run
+on push or on tags. Open **Actions → Release → Run workflow**, type the version
+(`0.1.0`) and optionally tick *pre-release*. That one run builds the Windows
+installer and the Linux AppImage, then publishes the GitHub Release with the files
+attached. No extra step.
 
 No Windows machine is needed — the Windows build runs on `windows-latest`.
 
@@ -223,7 +230,7 @@ No Windows machine is needed — the Windows build runs on `windows-latest`.
 **Default: download on first use.** Reasons:
 
 - `u2netp` is 4.6 MB, trivial compared to the app.
-- `u2net` + `u2net_human_seg` + `birefnet-general` would add **~1.3 GB** to
+- `u2net` + `u2net_human_seg` + `birefnet-general-lite` would add **~560 MB** to
   every download — terrible for users on slow or metered connections.
 - Keeping weights out of the app also keeps their licences separate.
 
@@ -240,7 +247,7 @@ That keeps the AppImage at roughly **200–300 MB** instead of >1.5 GB.
   (Core 2 Duo, early Atom) will crash with `Illegal instruction`.
 - **AVX2 is not required** — the default CPU weights are fp32 and run fine
   without it. Avoid fp16 model variants: this CPU also lacks F16C.
-- `birefnet-general` is very slow on 2–4 threads; expect minutes per image.
+- `birefnet-general-lite` ("Best hair") is slow on 2–4 threads: ~30–50 s per photo.
 - First launch is slower: Python compiles bytecode and onnxruntime initialises.
 - Windows Defender may scan a 500 MB unsigned `.exe` on first run; this is normal.
 - AppImage needs `libfuse2` (or `--appimage-extract-and-run`) on newer distros.
@@ -257,7 +264,7 @@ That keeps the AppImage at roughly **200–300 MB** instead of >1.5 GB.
 |---|---|---|
 | `u2net`, `u2netp` | [U²-Net](https://github.com/xuebinqin/U-2-Net) | Apache-2.0 |
 | `u2net_human_seg` | rembg release weights | verify upstream before bundling |
-| `birefnet-general` | [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) | MIT |
+| `birefnet-general-lite` | [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) | MIT |
 | `isnet-*` (not shipped) | [DIS](https://github.com/xuebinqin/DIS) | verify before use |
 
 The model files are **downloaded at runtime**, not included in this repository,
