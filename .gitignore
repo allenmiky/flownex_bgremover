@@ -1,0 +1,23 @@
+# Python / tooling
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+*.egg-info/
+
+# AppImage build output
+AppDir/
+.appimage-tools/
+squashfs-root/
+*.AppImage
+
+# Test files (photos are local, never committed)
+input.jpg
+input.jpeg
+input.png
+input_nobg.png
+*_nobg.png
+*_nobg.webp
+output/
+test_photos/

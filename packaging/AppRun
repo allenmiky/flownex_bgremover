@@ -1,0 +1,24 @@
+#!/bin/sh
+# AppRun - entry point inside the Flownex AppImage.
+# Prepares the bundled Qt + Python environment, then starts the app.
+set -eu
+
+HERE="$(dirname "$(readlink -f "$0")")"
+APP_DIR="$HERE/usr/bin/flownex"
+
+# PyInstaller (6.x) keeps Qt and the Python libraries in _internal/.
+# Point Qt at the plugins that PyInstaller bundled: xcb for X11/XWayland
+# and the wayland plugin for KDE Plasma / GNOME on Wayland.
+QT_PLUGINS="$APP_DIR/_internal/PySide6/Qt/plugins"
+if [ -d "$QT_PLUGINS" ]; then
+    export QT_PLUGIN_PATH="$QT_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+    export QT_QPA_PLATFORM_PLUGIN_PATH="$QT_PLUGINS/platforms"
+fi
+
+# Desktop integration (icon/desktop file inside the AppImage).
+export XDG_DATA_DIRS="$HERE/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+
+# Uncomment to force X11 (XWayland) if the Wayland plugin misbehaves:
+# export QT_QPA_PLATFORM=xcb
+
+exec "$APP_DIR/Flownex" "$@"

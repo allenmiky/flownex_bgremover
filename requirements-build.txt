@@ -1,0 +1,5 @@
+# Build dependencies (not needed to run from source, only to package)
+# Essentials only: the full "PySide6" meta-package also pulls Addons +
+# WebEngine (~300 MB) which Flownex does not use.
+pyside6-essentials>=6.7
+pyinstaller>=6.10

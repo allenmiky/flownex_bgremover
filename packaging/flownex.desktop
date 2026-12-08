@@ -1,0 +1,12 @@
+#!/usr/bin/env xdg-open
+[Desktop Entry]
+Type=Application
+Name=Flownex Background Remover
+GenericName=Background Remover
+Comment=Remove image backgrounds offline, no watermark, no limits
+Exec=Flownex
+Icon=flownex
+Terminal=false
+Categories=Graphics;Photography;
+Keywords=background;remove;transparent;png;photo;
+StartupWMClass=Flownex
