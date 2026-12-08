@@ -1,9 +1,23 @@
 name: Release
 
+# MANUAL ONLY. Nothing here runs on push or on tags: go to the Actions tab,
+# pick "Release" -> "Run workflow", type the version and press the green button.
+# That single run builds both platforms and publishes the GitHub release.
 on:
-  push:
-    tags: ["v*"]      # e.g. v0.1.0 -> builds and publishes a release
-  workflow_dispatch:   # manual run, artifacts only (no release)
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the leading v (e.g. 0.1.0)"
+        required: true
+        default: "0.1.0"
+      prerelease:
+        description: "Mark as pre-release (beta)"
+        type: boolean
+        default: false
+      notes:
+        description: "Extra release notes (optional, markdown allowed)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -31,11 +45,10 @@ jobs:
       - name: Build installer (.exe)
         shell: pwsh
         run: |
-          choco install innosetup --no-progress -y
-          $tag = "${{ github.ref_name }}"
-          $version = if ($tag -match '^v') { $tag.Substring(1) } else { "0.0.0-dev" }
+          $version = "${{ inputs.version }}"
           $numeric = ($version -replace '[^0-9.].*$', '')
           if ($numeric -notmatch '^\d+\.\d+\.\d+') { $numeric = "0.0.0" }
+          choco install innosetup --no-progress -y
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found" }
           & $iscc "/DMyAppVersion=$version" "/DMyAppVersionNumeric=$numeric.0" "packaging\windows\Flownex.iss"
@@ -45,6 +58,7 @@ jobs:
         with:
           name: windows
           path: dist-installer/Flownex-Setup-*.exe
+          retention-days: 3
 
   # -------------------------------------------------------------------- Linux
   # ubuntu-22.04 is intentional: it has glibc 2.35, so the AppImage also runs
@@ -73,7 +87,7 @@ jobs:
           pip install -r requirements.txt -r requirements-build.txt
 
       - name: Build AppImage
-        run: VERSION="${GITHUB_REF_NAME#v}" bash packaging/build_appimage.sh
+        run: VERSION="${{ inputs.version }}" bash packaging/build_appimage.sh
 
       - name: Smoke test (headless)
         run: |
@@ -93,11 +107,13 @@ jobs:
         with:
           name: linux
           path: Flownex-*.AppImage
+          retention-days: 3
 
   # ------------------------------------------------------------------ Release
+  # Runs after both builds succeed and publishes the release in the same run,
+  # so there is no separate "download artifact and upload by hand" step.
   release:
     needs: [windows, linux]
-    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -105,7 +121,55 @@ jobs:
           merge-multiple: true
           path: dist
 
+      - name: Show files going into the release
+        run: ls -lh dist
+
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ inputs.version }}
+          name: Flownex v${{ inputs.version }} — Background Remover
+          draft: false
+          prerelease: ${{ inputs.prerelease }}
           files: dist/*
-          generate_release_notes: true
+          body: |
+            Free, open-source, **offline** background remover for Windows and Linux.
+            No account, no upload, no watermark, no image limit.
+
+            ## Downloads
+            | File | Platform | How to use |
+            |---|---|---|
+            | `Flownex-Setup-${{ inputs.version }}-windows-x64.exe` | Windows 10/11 (64-bit) | Double-click and follow the wizard. Installs per-user, **no admin password needed**. Start Menu shortcut is created. |
+            | `Flownex-${{ inputs.version }}-x86_64.AppImage` | Linux (64-bit) | `chmod +x Flownex-*.AppImage` then run it. Needs `libfuse2`; on a system without FUSE run `./Flownex-*.AppImage --appimage-extract-and-run`. |
+
+            ## First run
+            The first image you process downloads the default AI model once
+            (**4.4 MB**, `u2netp`) into `~/.rembg/models/`. After that the app is
+            100% offline. Other models are optional and download only if selected:
+
+            | Model in the app | Size |
+            |---|---|
+            | Fast (`u2netp`, default) | 4.4 MB |
+            | High quality (`u2net`) | 168 MB |
+            | People (`u2net_human_seg`) | 168 MB |
+            | Best, very slow on CPU (`birefnet-general`) | 928 MB |
+
+            > Tip on older CPUs: keep **Fast** or **High quality**. `birefnet-general`
+            > can take minutes per photo on a 2-core laptop.
+
+            ## Features
+            - Drag and drop, or pick files/folders — batch processing with a cancel button
+            - Live preview, PNG output with transparency
+            - Edge refinement: `Off (fastest)` / `Clean edges (fast)` / `Alpha matting (slow, best for hair)`
+            - "Open output folder" button after the batch finishes
+            - Nothing leaves your computer
+
+            ## Known limitations
+            - Very fine hair strands can still look slightly cut on hard photos.
+              Use **Alpha matting** for human hair, or the high-quality model.
+            - Windows SmartScreen will warn about an unsigned app (code signing
+              certificates cost money); choose *More info -> Run anyway*.
+
+            Free software under the MIT licence. Models keep their own licences
+            (see `README.md`).
+
+            ${{ inputs.notes }}
