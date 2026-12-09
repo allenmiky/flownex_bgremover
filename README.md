@@ -96,32 +96,42 @@ curl -L -o ~/.rembg/models/u2net/u2net.onnx \
   https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx
 ```
 
-Model files (official rembg release assets):
+Model files (official rembg release assets). The app uses friendly names; the
+technical name only appears if you turn it on in **Settings**:
 
-| Model | Size | Use |
-|---|---|---|
-| `u2netp` | 4.6 MB | fast, default |
-| `u2net` | 176 MB | better edges |
-| `u2net_human_seg` | 176 MB | people only |
-| `birefnet-general-lite` | 214 MB | best hair/fur edges, slow on CPU |
+| Name in the app | Model | Size | Use |
+|---|---|---|---|
+| **Quick** | `u2netp` | 4.6 MB | fastest, default |
+| **Detailed** | `u2net` | 176 MB | better edges |
+| **People** | `u2net_human_seg` | 176 MB | people and portraits |
+| **Hair & fur** | `birefnet-general-lite` | 214 MB | difficult hair/fur, slow on CPU |
 
-Only the model you pick is downloaded. The 928 MB `birefnet-general` is not
-offered in the app on purpose: on a 2-core CPU it takes minutes per photo.
+Only the model you pick is downloaded, and the app asks before the first
+download. The 928 MB `birefnet-general` is not offered on purpose: on a 2-core
+CPU it takes minutes per photo.
 
 ---
 
 ## How to use
 
 1. Drag photos (or a folder) onto the window.
-2. Pick a model — **Fast (u2netp)** is the default.
-3. **Edge refinement:** *Standard* is right for almost everything. *Sharpen
-   edges* also removes small mask specks. *Alpha matting* is only for a few
-   photos (it is much slower). Background colour is always cleaned off soft
-   edges, so blue/green fringes around hair are removed automatically.
+2. Pick a model with the dropdown — **Quick** is the default, **Hair & fur** is
+   the best for difficult hair. Press the **i** button next to it for that
+   model's speed, download size and technical name.
+3. **Edge refinement** is a row of buttons: *Normal* is right for almost
+   everything, *Crisp edges* also removes small mask specks, *Soft hair (slow)*
+   is the gentlest on hair. Background colour is always cleaned off soft edges,
+   so blue/green fringes around hair are removed automatically.
 4. Choose the output folder and PNG/WebP.
-5. Click **Remove background**. A batch can be stopped with **Cancel** (it
+5. The first time you use a model, a window tells you how many MB it will
+   download and asks first. **Settings** (gear, top right) can show the
+   technical model names and remembers your last choice.
+6. Click **Remove background**. A batch can be stopped with **Cancel** (it
    finishes the current image first); failures are listed at the end.
-6. Results are saved as `<name>_nobg.png`; the preview shows the cutout on a checkerboard.
+7. Results are saved as `<name>_nobg.png`. The preview is one image with a
+   draggable line: left of the line is the original, right of it is the cutout
+   on a checkerboard. Drag the line (or use the arrow keys) to compare, and
+   double-click to put it back in the middle.
    **Open output folder** takes you straight to the files.
 
 ---

@@ -142,24 +142,27 @@ jobs:
             | `Flownex-${{ inputs.version }}-x86_64.AppImage` | Linux (64-bit) | `chmod +x Flownex-*.AppImage` then run it. Needs `libfuse2`; on a system without FUSE run `./Flownex-*.AppImage --appimage-extract-and-run`. |
 
             ## First run
-            The first image you process downloads the default AI model once
-            (**4.4 MB**, `u2netp`) into `~/.rembg/models/`. After that the app is
-            100% offline. Other models are optional and download only if selected:
+            The first time you use a model the app asks first, then downloads it
+            once into `~/.rembg/models/`. After that the app is 100% offline.
 
-            | Model in the app | Size |
-            |---|---|
-            | Fast (`u2netp`, default) | 4.4 MB |
-            | High quality (`u2net`) | 168 MB |
-            | People (`u2net_human_seg`) | 168 MB |
-            | Best, very slow on CPU (`birefnet-general`) | 928 MB |
+            | Name in the app | Model | Size |
+            |---|---|---|
+            | **Quick** (default) | `u2netp` | 4.6 MB |
+            | **Detailed** | `u2net` | 176 MB |
+            | **People** | `u2net_human_seg` | 176 MB |
+            | **Hair & fur** | `birefnet-general-lite` | 214 MB |
 
-            > Tip on older CPUs: keep **Fast** or **High quality**. `birefnet-general`
-            > can take minutes per photo on a 2-core laptop.
+            > Tip on older CPUs: keep **Quick** or **Detailed**. **Hair & fur** is the
+            > best quality for difficult hair, but takes ~30-50 s per photo on a
+            > 2-core laptop.
 
             ## Features
             - Drag and drop, or pick files/folders — batch processing with a cancel button
             - Live preview, PNG output with transparency
-            - Edge refinement: `Off (fastest)` / `Clean edges (fast)` / `Alpha matting (slow, best for hair)`
+            - Friendly model names with an **i** button that explains speed, size and use
+            - Settings: show technical model names if you want them
+            - Edge refinement as simple buttons: Normal / Crisp edges / Soft hair (slow)
+            - Background colour is cleaned off the edges, so no blue/green fringe on hair
             - "Open output folder" button after the batch finishes
             - Nothing leaves your computer
 

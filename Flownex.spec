@@ -19,6 +19,7 @@ APP_NAME = "Flownex"
 # Files the app reads at runtime (window icon) + data needed by dependencies.
 datas = [
     ("packaging/flownex.png", "."),
+    ("assets/flownex_logo_nobg.png", "assets"),
     *collect_data_files("skimage"),
 ]
 
