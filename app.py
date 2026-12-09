@@ -24,6 +24,7 @@ import math
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 from PIL import Image
@@ -846,6 +847,7 @@ class Worker(QThread):
     """Runs rembg in a separate thread so the window stays responsive."""
 
     progress = Signal(int, int, str)   # done, total, current file name
+    model_loaded = Signal()
     saved = Signal(str, str)           # input path, output path
     problem = Signal(str)              # non-fatal error message
     done = Signal(int, int)            # succeeded, failed
@@ -865,10 +867,46 @@ class Worker(QThread):
         ok = failed = 0
         try:
             # Import here so app start-up is fast.
+            import pooch
+            import requests
             from rembg import new_session
 
+            # rembg delegates model downloads to pooch. Pooch's default
+            # requests timeout is 30 seconds, which is too short for large
+            # release assets or a temporarily slow GitHub connection.
+            original_downloader_init = pooch.HTTPDownloader.__init__
+
+            def downloader_with_longer_timeout(
+                downloader, progressbar=False, chunk_size=1024, **kwargs
+            ):
+                kwargs.setdefault("timeout", (30, 300))
+                original_downloader_init(
+                    downloader, progressbar, chunk_size, **kwargs
+                )
+
+            pooch.HTTPDownloader.__init__ = downloader_with_longer_timeout
+
             self.progress.emit(0, len(self.files), f"Loading model {self.model}...")
-            session = new_session(self.model)  # first use downloads the model
+            session = None
+            for attempt in range(1, 4):
+                try:
+                    session = new_session(self.model)
+                    break
+                except requests.exceptions.RequestException as exc:
+                    if attempt == 3:
+                        raise RuntimeError(
+                            "The model download could not complete after 3 "
+                            "attempts. Check your connection and try again."
+                        ) from exc
+                    self.progress.emit(
+                        0, len(self.files),
+                        f"Download stalled; retrying ({attempt + 1}/3)...",
+                    )
+                    time.sleep(attempt * 2)
+
+            # Signal as soon as the model is ready. Image processing can take
+            # much longer, and the download dialog should not wait for it.
+            self.model_loaded.emit()
 
             for index, path in enumerate(self.files, start=1):
                 if self.isInterruptionRequested():
@@ -1967,11 +2005,18 @@ class MainWindow(QMainWindow):
         self.worker.finished.connect(self._update_buttons)
         # Close the download dialog once the worker finishes (model downloaded).
         if getattr(self, "_download_dialog", None) is not None:
-            self.worker.finished.connect(
-                lambda: self._download_dialog.finish_download(True)
+            dialog = self._download_dialog
+            self.worker.model_loaded.connect(
+                lambda dialog=dialog: self._on_model_loaded(dialog)
             )
-            self._download_dialog = None
         self.worker.start()
+
+    def _on_model_loaded(self, dialog: DownloadDialog) -> None:
+        dialog.finish_download(True)
+        if self._download_dialog is dialog:
+            self._download_dialog = None
+        model_name = self._selected_model()
+        self.status.setText(f"{model_name} model downloaded and ready")
 
     def cancel_processing(self) -> None:
         """Stop after the image that is currently being processed."""
@@ -2003,6 +2048,12 @@ class MainWindow(QMainWindow):
         self.status.setText(f"Warning: {message.splitlines()[0][:80]}")
 
     def _on_done(self, ok: int, failed: int) -> None:
+        # A failed model load never emits model_loaded. Close its dialog before
+        # showing the worker's error details.
+        if self._download_dialog is not None:
+            self._download_dialog.finish_download(False)
+            self._download_dialog = None
+
         self.progress.setValue(self.progress.maximum())
         self.cancel_button.setEnabled(False)
         self._update_model_hint()
