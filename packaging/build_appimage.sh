@@ -42,9 +42,19 @@ if [ ! -x "$TOOLS/appimagetool" ]; then
     chmod +x "$TOOLS/appimagetool"
 fi
 
+# appimagetool tries to download its runtime itself, but GitHub answers that
+# request with a redirect that it does not follow. Fetch the runtime once and
+# pass it explicitly instead.
+RUNTIME="$TOOLS/runtime-${ARCH}"
+if [ ! -f "$RUNTIME" ]; then
+    curl -L --fail -o "$RUNTIME" \
+        "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-${ARCH}"
+    chmod +x "$RUNTIME"
+fi
+
 # --appimage-extract-and-run also lets appimagetool work without FUSE.
 ARCH="$ARCH" "$TOOLS/appimagetool" --appimage-extract-and-run \
-    --no-appstream AppDir "$OUT"
+    --no-appstream --runtime-file "$RUNTIME" AppDir "$OUT"
 
 echo "==> Done: $OUT ($(du -h "$OUT" | cut -f1))"
 echo "Test it with:  chmod +x $OUT && ./$OUT"

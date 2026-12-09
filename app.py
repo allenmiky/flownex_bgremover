@@ -22,6 +22,7 @@ from __future__ import annotations
 import io
 import math
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -160,6 +161,9 @@ THEMES: dict[str, dict[str, str]] = {
         "badge_ok_fg": "#15803d",
         "badge_idle_bg": "#f3f4f6",
         "badge_idle_fg": "#6b7280",
+        "danger": "#dc2626",
+        "danger_hover": "#b91c1c",
+        "danger_soft": "#fef2f2",
         "toggle_off": "#cbd5e1",
         "toggle_off_hover": "#94a3b8",
     },
@@ -193,6 +197,9 @@ THEMES: dict[str, dict[str, str]] = {
         "badge_ok_fg": "#4ade80",
         "badge_idle_bg": "#1f2430",
         "badge_idle_fg": "#94a3b8",
+        "danger": "#f87171",
+        "danger_hover": "#fca5a5",
+        "danger_soft": "#2a1215",
         "toggle_off": "#333846",
         "toggle_off_hover": "#475569",
     },
@@ -301,23 +308,49 @@ def unique_path(folder: Path, stem: str, suffix: str) -> Path:
 SETTINGS = QSettings("Flownex", "Flownex")
 
 
+def model_cache_root() -> Path:
+    """Root folder rembg uses for its cache (REMBG_HOME / U2NET_HOME aware)."""
+    xdg = os.environ.get("XDG_DATA_HOME")
+    if os.environ.get("U2NET_HOME"):
+        return Path(os.environ["U2NET_HOME"]).expanduser()
+    default_rembg = Path(xdg) / "rembg" if xdg else Path.home() / ".rembg"
+    return Path(os.environ.get("REMBG_HOME") or default_rembg).expanduser()
+
+
+def models_folder() -> Path:
+    """Folder that holds the downloaded model files."""
+    return model_cache_root() / "models"
+
+
+def legacy_model_root() -> Path:
+    """Old rembg location (~/.u2net) that some versions still use."""
+    xdg = os.environ.get("XDG_DATA_HOME")
+    legacy = os.environ.get("U2NET_HOME") or (
+        Path(xdg) / ".u2net" if xdg else Path.home() / ".u2net"
+    )
+    return Path(legacy).expanduser()
+
+
 def model_is_downloaded(session_name: str) -> bool:
     """True when rembg already has the model file cached on disk."""
-    xdg = os.environ.get("XDG_DATA_HOME")
-    legacy_root = Path(
-        os.environ.get("U2NET_HOME")
-        or (Path(xdg) / ".u2net" if xdg else Path.home() / ".u2net")
-    ).expanduser()
-    if os.environ.get("U2NET_HOME"):
-        rembg_root = legacy_root
-    else:
-        default_rembg = Path(xdg) / "rembg" if xdg else Path.home() / ".rembg"
-        rembg_root = Path(os.environ.get("REMBG_HOME") or default_rembg).expanduser()
-
-    model_dir = rembg_root / "models" / session_name
+    model_dir = models_folder() / session_name
     if model_dir.is_dir() and any(model_dir.glob("*.onnx")):
         return True
-    return (legacy_root / f"{session_name}.onnx").is_file()
+    return (legacy_model_root() / f"{session_name}.onnx").is_file()
+
+
+def delete_model_files(session_name: str) -> bool:
+    """Remove a downloaded model. Returns True when something was deleted."""
+    removed = False
+    model_dir = models_folder() / session_name
+    if model_dir.is_dir():
+        shutil.rmtree(model_dir)
+        removed = True
+    legacy_file = legacy_model_root() / f"{session_name}.onnx"
+    if legacy_file.is_file():
+        legacy_file.unlink()
+        removed = True
+    return removed
 
 
 def model_label(key: str, show_technical: bool) -> str:
@@ -345,9 +378,10 @@ def model_info_text(key: str) -> str:
     )
 
 
-def build_stylesheet(dark: bool) -> str:
+def build_stylesheet(dark: bool, radius: int = 3) -> str:
     """Generate the QSS stylesheet for Orange & White (light) or Orange & Black (dark)."""
     t = theme_tokens(dark)
+    r = f"{radius}px"
     return f"""
 QWidget {{
     font-size: 13px;
@@ -372,12 +406,12 @@ QScrollArea > QWidget > QWidget {{
 QFrame#card {{
     background: {t["card"]};
     border: 1px solid {t["card_border"]};
-    border-radius: 3px;
+    border-radius: {r};
 }}
 QFrame#segmented {{
     background: {t["subtle_bg"]};
     border: 1px solid {t["card_border"]};
-    border-radius: 3px;
+    border-radius: {r};
 }}
 QLabel#brand {{
     font-size: 18px;
@@ -388,7 +422,7 @@ QLabel#badge {{
     background: {t["accent_soft"]};
     color: {t["accent_text"]};
     border: 1px solid {t["accent_border"]};
-    border-radius: 3px;
+    border-radius: {r};
     padding: 1px 8px;
     font-size: 11px;
     font-weight: 600;
@@ -409,13 +443,13 @@ QLabel#status {{
 QListWidget {{
     background: {t["card"]};
     border: 1px solid {t["card_border"]};
-    border-radius: 3px;
+    border-radius: {r};
     padding: 4px;
     outline: 0;
 }}
 QListWidget::item {{
     padding: 5px 8px;
-    border-radius: 3px;
+    border-radius: {r};
     color: {t["text"]};
 }}
 QListWidget::item:selected {{
@@ -426,7 +460,7 @@ QListWidget::item:selected {{
 QComboBox, QLineEdit {{
     background: {t["input_bg"]};
     border: 1px solid {t["input_border"]};
-    border-radius: 3px;
+    border-radius: {r};
     padding: 4px 10px;
     color: {t["text"]};
 }}
@@ -453,7 +487,7 @@ QComboBox QAbstractItemView {{
     background: {t["card"]};
     color: {t["text"]};
     border: 1px solid {t["input_border"]};
-    border-radius: 3px;
+    border-radius: {r};
     padding: 4px;
     selection-background-color: {t["accent_soft"]};
     selection-color: {t["accent_text"]};
@@ -462,7 +496,7 @@ QComboBox QAbstractItemView {{
 QPushButton {{
     background: {t["input_bg"]};
     border: 1px solid {t["input_border"]};
-    border-radius: 3px;
+    border-radius: {r};
     padding: 5px 12px;
     color: {t["text_secondary"]};
     font-weight: 500;
@@ -487,7 +521,7 @@ QPushButton#primary {{
     color: #ffffff;
     font-weight: 600;
     font-size: 13.5px;
-    border-radius: 3px;
+    border-radius: {r};
     opacity: 1;
 }}
 QPushButton#primary:hover {{
@@ -505,10 +539,21 @@ QPushButton#primary:disabled {{
     color: #ffffff;
     opacity: 1;
 }}
+QPushButton#danger {{
+    background: transparent;
+    border: 0;
+    color: {t["danger"]};
+    padding: 2px 6px;
+    font-size: 12px;
+}}
+QPushButton#danger:hover {{
+    color: {t["danger_hover"]};
+    background: {t["danger_soft"]};
+}}
 QPushButton#segment {{
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 3px;
+    border-radius: {r};
     padding: 4px 6px;
     color: {t["text_muted"]};
     font-size: 12px;
@@ -528,7 +573,7 @@ QPushButton#segment:checked {{
 QToolButton#iconBtn {{
     background: {t["card"]};
     border: 1px solid {t["card_border"]};
-    border-radius: 3px;
+    border-radius: {r};
 }}
 QToolButton#iconBtn:hover {{
     background: {t["hover_bg"]};
@@ -537,7 +582,7 @@ QToolButton#iconBtn:hover {{
 QToolButton#info {{
     background: {t["accent_soft"]};
     border: 1px solid {t["accent_border"]};
-    border-radius: 3px;
+    border-radius: {r};
     color: {t["accent_text"]};
     font-weight: 700;
     font-size: 12px;
@@ -550,14 +595,14 @@ QToolButton#info:hover {{
 QProgressBar {{
     background: {t["subtle_bg"]};
     border: 0;
-    border-radius: 3px;
+    border-radius: {r};
     height: 7px;
     text-align: center;
     color: transparent;
 }}
 QProgressBar::chunk {{
     background: {t["accent"]};
-    border-radius: 3px;
+    border-radius: {r};
 }}
 QScrollBar:vertical {{
     background: transparent;
@@ -566,7 +611,7 @@ QScrollBar:vertical {{
 }}
 QScrollBar::handle:vertical {{
     background: {t["scroll_handle"]};
-    border-radius: 3px;
+    border-radius: {r};
     min-height: 24px;
 }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
@@ -575,7 +620,7 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
 """
 
 
-def apply_theme(app: QApplication, dark: bool) -> None:
+def apply_theme(app: QApplication, dark: bool, radius: int = 3) -> None:
     """Apply Fusion + explicit light/dark QPalette + Orange theme stylesheet."""
     t = theme_tokens(dark)
     app.setStyle("Fusion")
@@ -595,7 +640,7 @@ def apply_theme(app: QApplication, dark: bool) -> None:
     pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, QColor(t["disabled_text"]))
     pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor(t["disabled_text"]))
     app.setPalette(pal)
-    app.setStyleSheet(build_stylesheet(dark))
+    app.setStyleSheet(build_stylesheet(dark, radius))
 
 
 # --- custom modern widgets -------------------------------------------------
@@ -635,9 +680,10 @@ class ToggleSwitch(QAbstractButton):
     """Modern pill toggle switch for Settings."""
 
     def __init__(self, checked: bool = False, dark: bool = False,
-                 parent: QWidget | None = None) -> None:
+                 parent: QWidget | None = None, square: bool = False) -> None:
         super().__init__(parent)
         self._dark = dark
+        self._square = square   # follows the "Border radius" setting
         self.setCheckable(True)
         self.setChecked(checked)
         self.setFixedSize(44, 24)
@@ -658,11 +704,64 @@ class ToggleSwitch(QAbstractButton):
 
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(track)
-        p.drawRoundedRect(QRectF(0, 0, self.width(), self.height()), 12, 12)
+        track_radius = 0 if self._square else 12
+        p.drawRoundedRect(QRectF(0, 0, self.width(), self.height()),
+                          track_radius, track_radius)
 
         knob_x = self.width() - 21 if self.isChecked() else 3
         p.setBrush(QColor("#ffffff"))
-        p.drawEllipse(QRectF(knob_x, 3, 18, 18))
+        if self._square:
+            p.drawRect(QRectF(knob_x, 3, 18, 18))
+        else:
+            p.drawEllipse(QRectF(knob_x, 3, 18, 18))
+
+
+class DownloadDialog(QDialog):
+    """Friendly first-use dialog shown before a model is downloaded."""
+
+    def __init__(self, parent: QWidget, model_key: str,
+                 meta: dict, dark_mode: bool) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Download model")
+        self.setMinimumWidth(410)
+        t = theme_tokens(dark_mode)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 16)
+        layout.setSpacing(9)
+
+        title = QLabel(f"\u201c{model_key}\u201d needs a one-time download")
+        title.setObjectName("brand")
+        title.setWordWrap(True)
+        layout.addWidget(title)
+
+        tagline = QLabel(meta["tagline"])
+        tagline.setWordWrap(True)
+        tagline.setStyleSheet(f"color: {t['text_secondary']}; font-weight: 600;")
+        layout.addWidget(tagline)
+
+        detail = QLabel(
+            f"About {meta['size_mb']} MB \u00b7 saved on this computer.\n"
+            "After that the app works fully offline \u2014 no photo ever "
+            "leaves your device."
+        )
+        detail.setWordWrap(True)
+        detail.setObjectName("hint")
+        layout.addWidget(detail)
+
+        buttons = QDialogButtonBox()
+        cancel = buttons.addButton("Cancel", QDialogButtonBox.ButtonRole.RejectRole)
+        download = buttons.addButton(
+            "Download", QDialogButtonBox.ButtonRole.AcceptRole
+        )
+        download.setObjectName("primary")
+        download.setDefault(True)
+        for button in buttons.buttons():
+            button.setMinimumHeight(34)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+        buttons.rejected.connect(self.reject)
+        buttons.accepted.connect(self.accept)
+        layout.addWidget(buttons)
 
 
 def process_image(session, source: Path, out_dir: Path, fmt: str,
@@ -749,9 +848,10 @@ class Worker(QThread):
 class CompareView(QWidget):
     """Single image area split by a draggable divider: left = Before, right = After."""
 
-    def __init__(self, dark: bool = False) -> None:
+    def __init__(self, dark: bool = False, radius: int = 3) -> None:
         super().__init__()
         self._dark = dark
+        self._radius = radius
         self._before: QPixmap | None = None
         self._after: QPixmap | None = None
         self._handle_frac: float | None = None   # 0.0 = all before, 1.0 = all after, None = hidden
@@ -764,11 +864,13 @@ class CompareView(QWidget):
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.set_dark_mode(dark)
 
-    def set_dark_mode(self, dark: bool) -> None:
+    def set_dark_mode(self, dark: bool, radius: int | None = None) -> None:
         self._dark = dark
+        if radius is not None:
+            self._radius = radius
         t = theme_tokens(dark)
         self.setStyleSheet(
-            f"border: 1px solid {t['card_border']}; border-radius: 3px;"
+            f"border: 1px solid {t['card_border']}; border-radius: {self._radius}px;"
             f"background: {t['card']};"
         )
         self.update()
@@ -790,9 +892,7 @@ class CompareView(QWidget):
 
     def _image_rect(self) -> QRect:
         """Rect where the image is drawn (centered, aspect-ratio kept)."""
-        cr = self.contentsRect()
-        top = cr.top() + 26   # room for corner labels
-        avail = QRect(cr.left(), top, cr.width(), max(cr.height() - 26, 1))
+        avail = self.contentsRect().adjusted(1, 1, -1, -1)
         source = self._after or self._before
         if source is None or source.isNull():
             return avail
@@ -801,6 +901,20 @@ class CompareView(QWidget):
         x = avail.left() + (avail.width() - size.width()) // 2
         y = avail.top() + (avail.height() - size.height()) // 2
         return QRect(x, y, size.width(), size.height())
+
+    def _draw_tag(self, p: QPainter, text: str, x: int, y: int,
+                  align_right: bool = False) -> None:
+        """Small pill drawn on top of the image corner."""
+        metrics = p.fontMetrics()
+        w = metrics.horizontalAdvance(text) + 20
+        h = metrics.height() + 8
+        bx = x - w if align_right else x
+        radius = min(self._radius, h // 2) if self._radius > 0 else 0
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 125))
+        p.drawRoundedRect(bx, y, w, h, radius, radius)
+        p.setPen(QColor("#ffffff"))
+        p.drawText(bx, y, w, h, Qt.AlignmentFlag.AlignCenter, text)
 
     def _frac_to_pixel(self, frac: float, img_rect: QRect) -> int:
         return img_rect.left() + int(frac * img_rect.width())
@@ -828,16 +942,6 @@ class CompareView(QWidget):
 
         cr = self.contentsRect()
         p.fillRect(cr, QColor(t["card"]))
-
-        # Corner labels
-        p.setPen(QColor(t["text_secondary"]))
-        font = p.font()
-        font.setPointSize(11)
-        font.setBold(True)
-        p.setFont(font)
-        p.drawText(cr.left() + 8, cr.top() + 19, "Before")
-        after_w = p.fontMetrics().horizontalAdvance("After")
-        p.drawText(cr.right() - after_w - 8, cr.top() + 19, "After")
 
         img_rect = self._image_rect()
         handle_frac = self._handle_frac if self._handle_frac is not None else 0.5
@@ -878,6 +982,21 @@ class CompareView(QWidget):
             p.drawPixmap(sx, sy, scaled)
             p.restore()
 
+        # Tags on the image corners (not on the window edge)
+        tag_font = p.font()
+        tag_font.setPointSize(10)
+        tag_font.setBold(True)
+        p.setFont(tag_font)
+        if self._before is not None and not self._before.isNull():
+            self._draw_tag(p, "Before", img_rect.left() + 10, img_rect.top() + 10)
+        if self._after is not None and not self._after.isNull():
+            self._draw_tag(p, "After", img_rect.right() - 10,
+                           img_rect.top() + 10, align_right=True)
+        elif self._before is None or self._before.isNull():
+            p.setPen(QColor(t["text_muted"]))
+            p.drawText(img_rect, Qt.AlignmentFlag.AlignCenter,
+                       "Select a photo to preview")
+
         # Divider line + handle
         if self._handle_frac is not None:
             line_color = QColor(t["accent_hover"] if self._hover_handle else t["accent"])
@@ -886,7 +1005,10 @@ class CompareView(QWidget):
             r = 8
             p.setBrush(QColor("#ffffff"))
             p.setPen(QPen(line_color, 1))
-            p.drawEllipse(handle_x - r, img_rect.center().y() - r, r * 2, r * 2)
+            if self._radius == 0:
+                p.drawRect(handle_x - r, img_rect.center().y() - r, r * 2, r * 2)
+            else:
+                p.drawEllipse(handle_x - r, img_rect.center().y() - r, r * 2, r * 2)
 
             # One-time hint so first-time users know the line is draggable.
             if not self._user_dragged:
@@ -898,7 +1020,8 @@ class CompareView(QWidget):
                 y = img_rect.bottom() - h - 14
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(0, 0, 0, 130))
-                p.drawRoundedRect(x, y, w, h, h // 2, h // 2)
+                hint_radius = min(self._radius, h // 2) if self._radius > 0 else 0
+                p.drawRoundedRect(x, y, w, h, hint_radius, hint_radius)
                 p.setPen(QColor("#ffffff"))
                 p.drawText(x, y, w, h, Qt.AlignmentFlag.AlignCenter, hint)
 
@@ -978,7 +1101,8 @@ class CompareView(QWidget):
 class SettingsDialog(QDialog):
     """Clean, focused settings window."""
 
-    def __init__(self, parent: QWidget, show_technical: bool, dark_mode: bool) -> None:
+    def __init__(self, parent: QWidget, show_technical: bool, dark_mode: bool,
+                 border_radius: int = 3) -> None:
         super().__init__(parent)
         self.setWindowTitle("Flownex Settings")
         self.setMinimumWidth(460)
@@ -1012,9 +1136,35 @@ class SettingsDialog(QDialog):
         theme_col.addWidget(theme_desc)
         theme_layout.addLayout(theme_col, stretch=1)
 
-        self.dark_toggle = ToggleSwitch(dark_mode, dark=dark_mode)
+        self.dark_toggle = ToggleSwitch(dark_mode, dark=dark_mode,
+                                        square=border_radius == 0)
         theme_layout.addWidget(self.dark_toggle, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addWidget(theme_card)
+
+        # --- border radius toggle card -------------------------------------
+        radius_card = QFrame()
+        radius_card.setObjectName("card")
+        radius_layout = QHBoxLayout(radius_card)
+        radius_layout.setContentsMargins(14, 12, 14, 12)
+        radius_layout.setSpacing(12)
+
+        radius_col = QVBoxLayout()
+        radius_col.setSpacing(3)
+        radius_title = QLabel("Border radius")
+        radius_title.setStyleSheet(f"font-weight: 600; color: {t['text']};")
+        radius_desc = QLabel(
+            "On: rounded corners (3px). Off: sharp square corners (0px)."
+        )
+        radius_desc.setWordWrap(True)
+        radius_desc.setObjectName("hint")
+        radius_col.addWidget(radius_title)
+        radius_col.addWidget(radius_desc)
+        radius_layout.addLayout(radius_col, stretch=1)
+
+        self.radius_toggle = ToggleSwitch(border_radius > 0, dark=dark_mode,
+                                          square=border_radius == 0)
+        radius_layout.addWidget(self.radius_toggle, alignment=Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(radius_card)
 
         # --- technical names toggle card ---------------------------------
         toggle_card = QFrame()
@@ -1037,39 +1187,34 @@ class SettingsDialog(QDialog):
         text_col.addWidget(toggle_desc)
         toggle_layout.addLayout(text_col, stretch=1)
 
-        self.tech_toggle = ToggleSwitch(show_technical, dark=dark_mode)
+        self.tech_toggle = ToggleSwitch(show_technical, dark=dark_mode,
+                                        square=border_radius == 0)
         toggle_layout.addWidget(self.tech_toggle, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addWidget(toggle_card)
 
         # --- offline model cache status ----------------------------------
+        self._t = t
+        self._radius = border_radius
         cache_card = QFrame()
         cache_card.setObjectName("card")
         cache_layout = QVBoxLayout(cache_card)
         cache_layout.setContentsMargins(14, 12, 14, 12)
-        cache_layout.setSpacing(6)
+        cache_layout.setSpacing(8)
 
         cache_heading = QLabel("Offline model status")
         cache_heading.setStyleSheet(f"font-weight: 600; color: {t['text']};")
         cache_layout.addWidget(cache_heading)
 
-        for key, meta in MODELS.items():
-            row = QHBoxLayout()
-            name_lbl = QLabel(f"{key} ({meta['session']})")
-            name_lbl.setStyleSheet(f"font-size: 12px; color: {t['text_secondary']};")
-            row.addWidget(name_lbl)
-            row.addStretch(1)
+        self.models_box = QVBoxLayout()
+        self.models_box.setSpacing(2)
+        cache_layout.addLayout(self.models_box)
+        self._populate_models()
 
-            cached = model_is_downloaded(meta["session"])
-            pill = QLabel("Ready offline" if cached else f"{meta['size_mb']} MB download")
-            pill.setStyleSheet(
-                f"background: {t['badge_ok_bg']}; color: {t['badge_ok_fg']}; "
-                "border-radius: 3px; padding: 2px 8px; font-size: 11px; font-weight: 600;"
-                if cached else
-                f"background: {t['badge_idle_bg']}; color: {t['badge_idle_fg']}; "
-                "border-radius: 3px; padding: 2px 8px; font-size: 11px; font-weight: 500;"
-            )
-            row.addWidget(pill)
-            cache_layout.addLayout(row)
+        open_button = QPushButton("Open model folder")
+        open_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        open_button.setToolTip("Show the downloaded model files on this computer")
+        open_button.clicked.connect(self._open_model_folder)
+        cache_layout.addWidget(open_button)
 
         note = QLabel(
             "Each model downloads once on first use and stays on this "
@@ -1097,6 +1242,98 @@ class SettingsDialog(QDialog):
     def dark_mode(self) -> bool:
         return self.dark_toggle.isChecked()
 
+    def border_radius(self) -> int:
+        return 3 if self.radius_toggle.isChecked() else 0
+
+    # --- downloaded models ------------------------------------------------
+
+    def _populate_models(self) -> None:
+        """Rebuild one row per model; called again after a delete."""
+        while self.models_box.count():
+            item = self.models_box.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+
+        t = self._t
+        pill_radius = f"{self._radius}px"
+        for key, meta in MODELS.items():
+            cached = model_is_downloaded(meta["session"])
+
+            row_widget = QWidget()
+            row_widget.setMinimumHeight(24)
+            row = QHBoxLayout(row_widget)
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(8)
+
+            name_lbl = QLabel(f"{key} ({meta['session']})")
+            name_lbl.setStyleSheet(f"font-size: 12px; color: {t['text_secondary']};")
+            row.addWidget(name_lbl)
+            row.addStretch(1)
+
+            pill = QLabel("Ready offline" if cached else f"{meta['size_mb']} MB download")
+            pill.setStyleSheet(
+                f"background: {t['badge_ok_bg']}; color: {t['badge_ok_fg']}; "
+                f"border-radius: {pill_radius}; padding: 2px 8px; "
+                "font-size: 11px; font-weight: 600;"
+                if cached else
+                f"background: {t['badge_idle_bg']}; color: {t['badge_idle_fg']}; "
+                f"border-radius: {pill_radius}; padding: 2px 8px; "
+                "font-size: 11px; font-weight: 500;"
+            )
+            row.addWidget(pill)
+
+            if cached:
+                delete_btn = QPushButton("Delete")
+                delete_btn.setObjectName("danger")
+                delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                delete_btn.setToolTip(f"Remove {key} from this computer")
+                delete_btn.clicked.connect(
+                    lambda _checked=False, k=key, s=meta["session"]:
+                    self._delete_model(k, s)
+                )
+                row.addWidget(delete_btn)
+
+            self.models_box.addWidget(row_widget)
+
+    def _delete_model(self, key: str, session: str) -> None:
+        size = MODELS[key]["size_mb"]
+        answer = QMessageBox.question(
+            self,
+            "Delete model",
+            f"Delete \u201c{key}\u201d from this computer?\n\n"
+            f"It will be downloaded again (~{size} MB) the next time you "
+            "use it.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            removed = delete_model_files(session)
+        except OSError as exc:
+            QMessageBox.warning(
+                self,
+                "Could not delete model",
+                f"{exc}\n\nIf a batch is running, stop it and try again.",
+            )
+            return
+        if not removed:
+            QMessageBox.information(
+                self, "Already gone",
+                "That model is not downloaded on this computer.",
+            )
+        self._populate_models()
+
+    def _open_model_folder(self) -> None:
+        folder = models_folder()
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
 
 # --- main window -----------------------------------------------------------
 
@@ -1114,6 +1351,7 @@ class MainWindow(QMainWindow):
         self._problems: list[str] = []      # per-file errors of the last run
         self._cancel_requested = False
         self.dark_mode = SETTINGS.value("dark_mode", False, type=bool)
+        self.border_radius = SETTINGS.value("border_radius", 3, type=int)
 
         central = QWidget()
         root = QHBoxLayout(central)
@@ -1352,7 +1590,7 @@ class MainWindow(QMainWindow):
     def _apply_theme(self) -> None:
         app = QApplication.instance()
         if isinstance(app, QApplication):
-            apply_theme(app, self.dark_mode)
+            apply_theme(app, self.dark_mode, self.border_radius)
         t = theme_tokens(self.dark_mode)
         self.settings_button.setIcon(gear_icon(t["text_secondary"], t["card"]))
         self.theme_button.setIcon(theme_icon(self.dark_mode, t["accent"] if self.dark_mode else t["text_secondary"]))
@@ -1362,7 +1600,7 @@ class MainWindow(QMainWindow):
             "Switch to Dark mode (Orange & Black)"
         )
         self._set_drop_highlight(False)
-        self.compare.set_dark_mode(self.dark_mode)
+        self.compare.set_dark_mode(self.dark_mode, self.border_radius)
 
     def toggle_theme(self) -> None:
         self.dark_mode = not self.dark_mode
@@ -1387,15 +1625,16 @@ class MainWindow(QMainWindow):
 
     def _set_drop_highlight(self, active: bool) -> None:
         t = theme_tokens(self.dark_mode)
+        r = self.border_radius
         if active:
             self.drop_hint.setStyleSheet(
-                f"border: 2px dashed {t['accent']}; border-radius: 3px;"
+                f"border: 2px dashed {t['accent']}; border-radius: {r}px;"
                 f"padding: 8px 10px; color: {t['accent_text']}; "
                 f"background: {t['accent_soft']}; font-size: 12px; font-weight: 500;"
             )
         else:
             self.drop_hint.setStyleSheet(
-                f"border: 2px dashed {t['input_border']}; border-radius: 3px;"
+                f"border: 2px dashed {t['input_border']}; border-radius: {r}px;"
                 f"padding: 8px 10px; color: {t['text_muted']}; "
                 f"background: {t['card']}; font-size: 12px;"
             )
@@ -1463,7 +1702,8 @@ class MainWindow(QMainWindow):
     # --- settings ----------------------------------------------------------
 
     def open_settings(self) -> None:
-        dialog = SettingsDialog(self, self.show_technical, self.dark_mode)
+        dialog = SettingsDialog(self, self.show_technical, self.dark_mode,
+                                self.border_radius)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.show_technical = dialog.show_technical()
             SETTINGS.setValue("show_technical", self.show_technical)
@@ -1473,7 +1713,13 @@ class MainWindow(QMainWindow):
             if new_dark != self.dark_mode:
                 self.dark_mode = new_dark
                 SETTINGS.setValue("dark_mode", self.dark_mode)
-                self._apply_theme()
+
+            new_radius = dialog.border_radius()
+            if new_radius != self.border_radius:
+                self.border_radius = new_radius
+                SETTINGS.setValue("border_radius", self.border_radius)
+
+            self._apply_theme()
 
     def _build_preview_panel(self) -> QWidget:
         panel = QWidget()
@@ -1481,7 +1727,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(12)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        self.compare = CompareView(dark=self.dark_mode)
+        self.compare = CompareView(dark=self.dark_mode, radius=self.border_radius)
         layout.addWidget(self.compare, stretch=1)
 
         return panel
@@ -1574,18 +1820,8 @@ class MainWindow(QMainWindow):
 
         # First time this model is used: tell the user what will be downloaded.
         if not model_is_downloaded(model["session"]):
-            answer = QMessageBox.question(
-                self,
-                "Download needed",
-                f"\u201c{model_key}\u201d needs a one-time download of about "
-                f"{model['size_mb']} MB.\n\n"
-                "It is saved on this computer and after that the app works "
-                "fully offline. Continue?",
-                QMessageBox.StandardButton.Yes
-                | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Yes,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
+            dialog = DownloadDialog(self, model_key, model, self.dark_mode)
+            if dialog.exec() != QDialog.DialogCode.Accepted:
                 return
 
         SETTINGS.setValue("model", model_key)
@@ -1707,7 +1943,31 @@ class MainWindow(QMainWindow):
         event.accept()
 
 
+def run_smoke_test() -> int:
+    """Headless self-check used to verify the packaged build.
+
+    It loads a model and removes the background from a tiny generated image,
+    so a broken bundle (for example missing package metadata) is caught
+    without opening the window.
+    """
+    try:
+        from rembg import new_session, remove
+
+        source = io.BytesIO()
+        Image.new("RGB", (64, 64), (220, 30, 30)).save(source, "PNG")
+        result = remove(source.getvalue(), session=new_session("u2netp"))
+        if not result:
+            raise RuntimeError("background removal returned no data")
+        print("SMOKE OK")
+        return 0
+    except Exception as exc:  # noqa: BLE001 - we want the reason printed
+        print(f"SMOKE FAILED: {exc}")
+        return 1
+
+
 def main() -> int:
+    if "--smoke-test" in sys.argv:
+        return run_smoke_test()
     app = QApplication(sys.argv)
     app.setApplicationName("Flownex Background Remover")
     apply_theme(app, SETTINGS.value("dark_mode", False, type=bool))

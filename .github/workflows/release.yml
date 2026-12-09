@@ -42,6 +42,12 @@ jobs:
       - name: Build with PyInstaller
         run: python -m PyInstaller --noconfirm --clean Flownex.spec
 
+      - name: Smoke test (load a model inside the bundle)
+        shell: pwsh
+        run: |
+          & "dist\Flownex\Flownex.exe" --smoke-test
+          if ($LASTEXITCODE -ne 0) { throw "Packaged app failed its smoke test" }
+
       - name: Build installer (.exe)
         shell: pwsh
         run: |
@@ -88,6 +94,11 @@ jobs:
 
       - name: Build AppImage
         run: VERSION="${{ inputs.version }}" bash packaging/build_appimage.sh
+
+      - name: Smoke test (real model load)
+        run: |
+          chmod +x Flownex-*.AppImage
+          ./Flownex-*.AppImage --appimage-extract-and-run --smoke-test
 
       - name: Smoke test (headless)
         run: |

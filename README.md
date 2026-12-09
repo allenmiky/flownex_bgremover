@@ -123,9 +123,10 @@ CPU it takes minutes per photo.
    is the gentlest on hair. Background colour is always cleaned off soft edges,
    so blue/green fringes around hair are removed automatically.
 4. Choose the output folder and PNG/WebP.
-5. The first time you use a model, a window tells you how many MB it will
-   download and asks first. **Settings** (gear, top right) can show the
-   technical model names and remembers your last choice.
+5. The first time you use a model, a window shows what it does, its download
+   size and **Download / Cancel** buttons. **Settings** (gear, top right) can
+   show the technical model names, switch to a square-corner look, delete
+   downloaded models, and open the model folder. It remembers your choices.
 6. Click **Remove background**. A batch can be stopped with **Cancel** (it
    finishes the current image first); failures are listed at the end.
 7. Results are saved as `<name>_nobg.png`. The preview is one image with a
