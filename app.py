@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
     QAbstractButton, QApplication, QButtonGroup, QComboBox, QDialog,
     QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QMainWindow, QMessageBox, QProgressBar, QPushButton,
-    QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
+    QScrollArea, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 # --- configuration ---------------------------------------------------------
@@ -728,18 +728,24 @@ class ToggleSwitch(QAbstractButton):
 
 
 class DownloadDialog(QDialog):
-    """Friendly first-use dialog shown before a model is downloaded."""
+    """Friendly first-use dialog shown before a model is downloaded.
+
+    Stays open while the model downloads so the user sees progress.
+    """
+
+    download_started = Signal()
 
     def __init__(self, parent: QWidget, model_key: str,
                  meta: dict, dark_mode: bool) -> None:
         super().__init__(parent)
         self.setWindowTitle("Download model")
-        self.setMinimumWidth(410)
+        self.setMinimumWidth(430)
+        self.setModal(True)
         t = theme_tokens(dark_mode)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 18, 20, 16)
-        layout.setSpacing(9)
+        layout.setSpacing(10)
 
         title = QLabel(f"\u201c{model_key}\u201d needs a one-time download")
         title.setObjectName("brand")
@@ -751,28 +757,59 @@ class DownloadDialog(QDialog):
         tagline.setStyleSheet(f"color: {t['text_secondary']}; font-weight: 600;")
         layout.addWidget(tagline)
 
-        detail = QLabel(
+        self.detail = QLabel(
             f"About {meta['size_mb']} MB \u00b7 saved on this computer.\n"
             "After that the app works fully offline \u2014 no photo ever "
             "leaves your device."
         )
-        detail.setWordWrap(True)
-        detail.setObjectName("hint")
-        layout.addWidget(detail)
+        self.detail.setWordWrap(True)
+        self.detail.setObjectName("hint")
+        layout.addWidget(self.detail)
 
-        buttons = QDialogButtonBox()
-        cancel = buttons.addButton("Cancel", QDialogButtonBox.ButtonRole.RejectRole)
-        download = buttons.addButton(
+        # Progress (shown only while downloading)
+        self.status = QLabel("Downloading model\u2026")
+        self.status.setObjectName("hint")
+        self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.status.hide()
+        layout.addWidget(self.status)
+
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)   # indeterminate
+        self.progress.hide()
+        layout.addWidget(self.progress)
+
+        self.buttons = QDialogButtonBox()
+        self.cancel_btn = self.buttons.addButton(
+            "Cancel", QDialogButtonBox.ButtonRole.RejectRole
+        )
+        self.download_btn = self.buttons.addButton(
             "Download", QDialogButtonBox.ButtonRole.AcceptRole
         )
-        download.setObjectName("primary")
-        download.setDefault(True)
-        for button in buttons.buttons():
+        self.download_btn.setObjectName("primary")
+        self.download_btn.setDefault(True)
+        for button in self.buttons.buttons():
             button.setMinimumHeight(34)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-        buttons.rejected.connect(self.reject)
-        buttons.accepted.connect(self.accept)
-        layout.addWidget(buttons)
+        self.buttons.rejected.connect(self.reject)
+        self.download_btn.clicked.connect(self._on_download_clicked)
+        layout.addWidget(self.buttons)
+
+        self._downloading = False
+
+    def _on_download_clicked(self) -> None:
+        self._downloading = True
+        self.download_btn.setEnabled(False)
+        self.cancel_btn.setEnabled(False)
+        self.buttons.hide()
+        self.detail.hide()
+        self.status.show()
+        self.progress.show()
+        self.download_started.emit()
+
+    def finish_download(self, ok: bool) -> None:
+        """Called when the worker has finished (model downloaded or failed)."""
+        self._downloading = False
+        self.accept() if ok else self.reject()
 
 
 def process_image(session, source: Path, out_dir: Path, fmt: str,
@@ -1885,12 +1922,6 @@ class MainWindow(QMainWindow):
         model_key = self._selected_model()
         model = MODELS[model_key]
 
-        # First time this model is used: tell the user what will be downloaded.
-        if not model_is_downloaded(model["session"]):
-            dialog = DownloadDialog(self, model_key, model, self.dark_mode)
-            if dialog.exec() != QDialog.DialogCode.Accepted:
-                return
-
         SETTINGS.setValue("model", model_key)
 
         out_dir = Path(self.output_edit.text()).expanduser()
@@ -1906,6 +1937,21 @@ class MainWindow(QMainWindow):
         self.run_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
 
+        # If model not downloaded, show download dialog first; it stays open
+        # while the model downloads so the user sees progress.
+        if not model_is_downloaded(model["session"]):
+            self._download_dialog = DownloadDialog(
+                self, model_key, model, self.dark_mode
+            )
+            self._download_dialog.download_started.connect(
+                lambda: self._start_worker(model, out_dir, fmt, alpha, clean)
+            )
+            self._download_dialog.show()
+            return
+
+        self._start_worker(model, out_dir, fmt, alpha, clean)
+
+    def _start_worker(self, model, out_dir, fmt, alpha, clean) -> None:
         self.worker = Worker(
             files=list(self.files),
             model=model["session"],
@@ -1919,6 +1965,12 @@ class MainWindow(QMainWindow):
         self.worker.problem.connect(self._on_problem)
         self.worker.done.connect(self._on_done)
         self.worker.finished.connect(self._update_buttons)
+        # Close the download dialog once the worker finishes (model downloaded).
+        if getattr(self, "_download_dialog", None) is not None:
+            self.worker.finished.connect(
+                lambda: self._download_dialog.finish_download(True)
+            )
+            self._download_dialog = None
         self.worker.start()
 
     def cancel_processing(self) -> None:
