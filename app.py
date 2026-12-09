@@ -617,6 +617,17 @@ QScrollBar::handle:vertical {{
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
     height: 0;
 }}
+QFrame#settingsSidebar {{
+    background: {t["subtle_bg"]};
+    border-right: 1px solid {t["card_border"]};
+}}
+QFrame#settingsContent {{
+    background: {t["card"]};
+    border-radius: {r};
+}}
+QStackedWidget#settingsStack {{
+    background: transparent;
+}}
 """
 
 
@@ -1099,59 +1110,122 @@ class CompareView(QWidget):
 # --- settings window -------------------------------------------------------
 
 class SettingsDialog(QDialog):
-    """Clean, focused settings window."""
+    """Settings with an Ant Design-style sidebar: categories on the left, content on the right."""
 
     def __init__(self, parent: QWidget, show_technical: bool, dark_mode: bool,
                  border_radius: int = 3) -> None:
         super().__init__(parent)
         self.setWindowTitle("Flownex Settings")
-        self.setMinimumWidth(460)
+        self.resize(760, 520)
+        self.setMinimumSize(700, 460)
+        self._show_technical = show_technical
+        self._dark_mode = dark_mode
+        self._border_radius = border_radius
         t = theme_tokens(dark_mode)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 18)
-        layout.setSpacing(12)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
-        title = QLabel("Settings")
-        title.setObjectName("brand")
-        layout.addWidget(title)
+        # ---------- left category sidebar ----------
+        sidebar = QFrame()
+        sidebar.setObjectName("settingsSidebar")
+        sidebar.setFixedWidth(210)
+        sidebar_layout = QVBoxLayout(sidebar)
+        sidebar_layout.setContentsMargins(0, 16, 0, 16)
+        sidebar_layout.setSpacing(0)
 
-        # --- dark mode toggle card ---------------------------------------
-        theme_card = QFrame()
-        theme_card.setObjectName("card")
-        theme_layout = QHBoxLayout(theme_card)
-        theme_layout.setContentsMargins(14, 12, 14, 12)
-        theme_layout.setSpacing(12)
+        self.cat_buttons: dict[str, QPushButton] = {}
+        categories = [
+            ("Appearance", "Theme, colors & layout"),
+            ("Models", "Offline model cache"),
+        ]
 
-        theme_col = QVBoxLayout()
-        theme_col.setSpacing(3)
-        theme_title = QLabel("Dark mode (Orange & Black)")
-        theme_title.setStyleSheet(f"font-weight: 600; color: {t['text']};")
-        theme_desc = QLabel(
+        for name, desc in categories:
+            btn = QPushButton(name)
+            btn.setCheckable(True)
+            btn.setFixedHeight(36)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setStyleSheet(
+                f"QPushButton {{ background: transparent; border: none; "
+                f"border-radius: 0; text-align: left; padding: 10px 18px; "
+                f"color: {t['text_muted']}; font-weight: 500; font-size: 13px; }}"
+                f"QPushButton:checked {{ background: {t['accent_soft']}; "
+                f"color: {t['accent_text']}; font-weight: 600; }}"
+                f"QPushButton:hover:!checked {{ background: {t['hover_bg']}; }}"
+            )
+            btn.clicked.connect(lambda _=False, n=name: self._switch_cat(n))
+            self.cat_buttons[name] = btn
+            sidebar_layout.addWidget(btn)
+            desc_lbl = QLabel(desc)
+            desc_lbl.setStyleSheet(f"color: {t['text_muted']}; font-size: 11px; padding: 0 18px 8px 18px;")
+            sidebar_layout.addWidget(desc_lbl)
+
+        sidebar_layout.addStretch(1)
+        root.addWidget(sidebar)
+
+        # ---------- right content area ----------
+        content = QFrame()
+        content.setObjectName("settingsContent")
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
+
+        self.content_stack = QStackedWidget()
+        self.content_stack.setObjectName("settingsStack")
+        content_layout.addWidget(self.content_stack)
+        root.addWidget(content, stretch=1)
+
+        # ---------- category pages ----------
+        self._appearance_page()
+        self._models_page(t)
+
+        # Default: Appearance selected
+        self._switch_cat("Appearance")
+
+    # ---------- appearance page ----------
+    def _appearance_page(self) -> None:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(16)
+
+        def card() -> QFrame:
+            c = QFrame()
+            c.setObjectName("card")
+            c.setLayout(QVBoxLayout())
+            c.layout().setContentsMargins(16, 14, 16, 14)
+            c.layout().setSpacing(10)
+            layout.addWidget(c)
+            return c
+
+        # Dark mode
+        dark_card = card()
+        dark_row = QHBoxLayout()
+        dark_col = QVBoxLayout()
+        dark_col.setSpacing(3)
+        dark_title = QLabel("Dark mode (Orange & Black)")
+        dark_title.setStyleSheet(f"font-weight: 600; color: {theme_tokens(self._dark_mode)['text']};")
+        dark_desc = QLabel(
             "Off: crisp Orange & White light theme. On: Orange & Black dark theme."
         )
-        theme_desc.setWordWrap(True)
-        theme_desc.setObjectName("hint")
-        theme_col.addWidget(theme_title)
-        theme_col.addWidget(theme_desc)
-        theme_layout.addLayout(theme_col, stretch=1)
+        dark_desc.setWordWrap(True)
+        dark_desc.setObjectName("hint")
+        dark_col.addWidget(dark_title)
+        dark_col.addWidget(dark_desc)
+        dark_row.addLayout(dark_col, stretch=1)
+        self.dark_toggle = ToggleSwitch(self._dark_mode, dark=self._dark_mode,
+                                        square=self._border_radius == 0)
+        dark_row.addWidget(self.dark_toggle, alignment=Qt.AlignmentFlag.AlignTop)
+        dark_card.layout().addLayout(dark_row)
 
-        self.dark_toggle = ToggleSwitch(dark_mode, dark=dark_mode,
-                                        square=border_radius == 0)
-        theme_layout.addWidget(self.dark_toggle, alignment=Qt.AlignmentFlag.AlignTop)
-        layout.addWidget(theme_card)
-
-        # --- border radius toggle card -------------------------------------
-        radius_card = QFrame()
-        radius_card.setObjectName("card")
-        radius_layout = QHBoxLayout(radius_card)
-        radius_layout.setContentsMargins(14, 12, 14, 12)
-        radius_layout.setSpacing(12)
-
+        # Border radius
+        radius_card = card()
+        radius_row = QHBoxLayout()
         radius_col = QVBoxLayout()
         radius_col.setSpacing(3)
         radius_title = QLabel("Border radius")
-        radius_title.setStyleSheet(f"font-weight: 600; color: {t['text']};")
+        radius_title.setStyleSheet(f"font-weight: 600; color: {theme_tokens(self._dark_mode)['text']};")
         radius_desc = QLabel(
             "On: rounded corners (3px). Off: sharp square corners (0px)."
         )
@@ -1159,62 +1233,58 @@ class SettingsDialog(QDialog):
         radius_desc.setObjectName("hint")
         radius_col.addWidget(radius_title)
         radius_col.addWidget(radius_desc)
-        radius_layout.addLayout(radius_col, stretch=1)
+        radius_row.addLayout(radius_col, stretch=1)
+        self.radius_toggle = ToggleSwitch(self._border_radius > 0, dark=self._dark_mode,
+                                          square=self._border_radius == 0)
+        radius_row.addWidget(self.radius_toggle, alignment=Qt.AlignmentFlag.AlignTop)
+        radius_card.layout().addLayout(radius_row)
 
-        self.radius_toggle = ToggleSwitch(border_radius > 0, dark=dark_mode,
-                                          square=border_radius == 0)
-        radius_layout.addWidget(self.radius_toggle, alignment=Qt.AlignmentFlag.AlignTop)
-        layout.addWidget(radius_card)
-
-        # --- technical names toggle card ---------------------------------
-        toggle_card = QFrame()
-        toggle_card.setObjectName("card")
-        toggle_layout = QHBoxLayout(toggle_card)
-        toggle_layout.setContentsMargins(14, 12, 14, 12)
-        toggle_layout.setSpacing(12)
-
-        text_col = QVBoxLayout()
-        text_col.setSpacing(3)
-        toggle_title = QLabel("Show technical model names")
-        toggle_title.setStyleSheet(f"font-weight: 600; color: {t['text']};")
-        toggle_desc = QLabel(
+        # Technical names
+        tech_card = card()
+        tech_row = QHBoxLayout()
+        tech_col = QVBoxLayout()
+        tech_col.setSpacing(3)
+        tech_title = QLabel("Show technical model names")
+        tech_title.setStyleSheet(f"font-weight: 600; color: {theme_tokens(self._dark_mode)['text']};")
+        tech_desc = QLabel(
             "Reveal the underlying rembg engine names (u2netp, u2net, "
             "u2net_human_seg, birefnet-general-lite) in the Model list."
         )
-        toggle_desc.setWordWrap(True)
-        toggle_desc.setObjectName("hint")
-        text_col.addWidget(toggle_title)
-        text_col.addWidget(toggle_desc)
-        toggle_layout.addLayout(text_col, stretch=1)
+        tech_desc.setWordWrap(True)
+        tech_desc.setObjectName("hint")
+        tech_col.addWidget(tech_title)
+        tech_col.addWidget(tech_desc)
+        tech_row.addLayout(tech_col, stretch=1)
+        self.tech_toggle = ToggleSwitch(self._show_technical, dark=self._dark_mode,
+                                        square=self._border_radius == 0)
+        tech_row.addWidget(self.tech_toggle, alignment=Qt.AlignmentFlag.AlignTop)
+        tech_card.layout().addLayout(tech_row)
 
-        self.tech_toggle = ToggleSwitch(show_technical, dark=dark_mode,
-                                        square=border_radius == 0)
-        toggle_layout.addWidget(self.tech_toggle, alignment=Qt.AlignmentFlag.AlignTop)
-        layout.addWidget(toggle_card)
+        layout.addStretch(1)
+        self.content_stack.addWidget(page)
 
-        # --- offline model cache status ----------------------------------
-        self._t = t
-        self._radius = border_radius
-        cache_card = QFrame()
-        cache_card.setObjectName("card")
-        cache_layout = QVBoxLayout(cache_card)
-        cache_layout.setContentsMargins(14, 12, 14, 12)
-        cache_layout.setSpacing(8)
+    # ---------- models page ----------
+    def _models_page(self, t: dict) -> None:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(16)
 
-        cache_heading = QLabel("Offline model status")
-        cache_heading.setStyleSheet(f"font-weight: 600; color: {t['text']};")
-        cache_layout.addWidget(cache_heading)
+        heading = QLabel("Offline model status")
+        heading.setObjectName("section")
+        heading.setStyleSheet(f"font-weight: 600; font-size: 15px; color: {t['text']};")
+        layout.addWidget(heading)
 
         self.models_box = QVBoxLayout()
-        self.models_box.setSpacing(2)
-        cache_layout.addLayout(self.models_box)
+        self.models_box.setSpacing(8)
+        layout.addLayout(self.models_box)
         self._populate_models()
 
         open_button = QPushButton("Open model folder")
         open_button.setCursor(Qt.CursorShape.PointingHandCursor)
         open_button.setToolTip("Show the downloaded model files on this computer")
         open_button.clicked.connect(self._open_model_folder)
-        cache_layout.addWidget(open_button)
+        layout.addWidget(open_button)
 
         note = QLabel(
             "Each model downloads once on first use and stays on this "
@@ -1222,31 +1292,18 @@ class SettingsDialog(QDialog):
         )
         note.setWordWrap(True)
         note.setObjectName("hint")
-        cache_layout.addWidget(note)
-        layout.addWidget(cache_card)
+        layout.addWidget(note)
+        layout.addStretch(1)
+        self.content_stack.addWidget(page)
 
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Save
-            | QDialogButtonBox.StandardButton.Cancel
-        )
-        for btn in buttons.buttons():
-            btn.setMinimumHeight(34)
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+    # ---------- category switching ----------
+    def _switch_cat(self, name: str) -> None:
+        for cat_name, btn in self.cat_buttons.items():
+            btn.setChecked(cat_name == name)
+        index = {"Appearance": 0, "Models": 1}[name]
+        self.content_stack.setCurrentIndex(index)
 
-    def show_technical(self) -> bool:
-        return self.tech_toggle.isChecked()
-
-    def dark_mode(self) -> bool:
-        return self.dark_toggle.isChecked()
-
-    def border_radius(self) -> int:
-        return 3 if self.radius_toggle.isChecked() else 0
-
-    # --- downloaded models ------------------------------------------------
-
+    # ---------- model cache helpers ----------
     def _populate_models(self) -> None:
         """Rebuild one row per model; called again after a delete."""
         while self.models_box.count():
@@ -1256,13 +1313,13 @@ class SettingsDialog(QDialog):
                 widget.setParent(None)
                 widget.deleteLater()
 
-        t = self._t
-        pill_radius = f"{self._radius}px"
+        t = theme_tokens(self._dark_mode)
+        pill_radius = f"{self._border_radius}px"
         for key, meta in MODELS.items():
             cached = model_is_downloaded(meta["session"])
 
             row_widget = QWidget()
-            row_widget.setMinimumHeight(24)
+            row_widget.setMinimumHeight(28)
             row = QHBoxLayout(row_widget)
             row.setContentsMargins(0, 0, 0, 0)
             row.setSpacing(8)
@@ -1333,6 +1390,16 @@ class SettingsDialog(QDialog):
         except OSError:
             pass
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
+    # ---------- accessors ----------
+    def show_technical(self) -> bool:
+        return self.tech_toggle.isChecked()
+
+    def dark_mode(self) -> bool:
+        return self.dark_toggle.isChecked()
+
+    def border_radius(self) -> int:
+        return 3 if self.radius_toggle.isChecked() else 0
 
 
 # --- main window -----------------------------------------------------------
