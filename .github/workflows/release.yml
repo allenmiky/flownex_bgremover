@@ -153,8 +153,10 @@ jobs:
             | `Flownex-${{ inputs.version }}-x86_64.AppImage` | Linux (64-bit) | `chmod +x Flownex-*.AppImage` then run it. Needs `libfuse2`; on a system without FUSE run `./Flownex-*.AppImage --appimage-extract-and-run`. |
 
             ## First run
-            The first time you use a model the app asks first, then downloads it
-            once into `~/.rembg/models/`. After that the app is 100% offline.
+            The first time you use a model the app shows what the model is best
+            for and its download size, then downloads it once into
+            `~/.rembg/models/` after you press **Download**. After that the app
+            is 100% offline.
 
             | Name in the app | Model | Size |
             |---|---|---|
@@ -169,9 +171,11 @@ jobs:
 
             ## Features
             - Drag and drop, or pick files/folders — batch processing with a cancel button
-            - Live preview, PNG output with transparency
+            - Before/after preview in one image: drag the divider to compare (double-click resets)
+            - PNG output with transparency, plus a clean checkerboard preview
             - Friendly model names with an **i** button that explains speed, size and use
-            - Settings: show technical model names if you want them
+            - Download prompt with a one-line model summary, size, and **Cancel / Download**
+            - Settings: dark mode, square corners, and optional technical model names
             - Edge refinement as simple buttons: Normal / Crisp edges / Soft hair (slow)
             - Background colour is cleaned off the edges, so no blue/green fringe on hair
             - "Open output folder" button after the batch finishes
@@ -179,7 +183,7 @@ jobs:
 
             ## Known limitations
             - Very fine hair strands can still look slightly cut on hard photos.
-              Use **Alpha matting** for human hair, or the high-quality model.
+              Use **Soft hair (slow)** or the **Hair & fur** model.
             - Windows SmartScreen will warn about an unsigned app (code signing
               certificates cost money); choose *More info -> Run anyway*.
 
