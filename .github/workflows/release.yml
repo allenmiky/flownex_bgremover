@@ -45,8 +45,11 @@ jobs:
       - name: Smoke test (load a model inside the bundle)
         shell: pwsh
         run: |
-          & "dist\Flownex\Flownex.exe" --smoke-test
-          if ($LASTEXITCODE -ne 0) { throw "Packaged app failed its smoke test" }
+          # PowerShell does not wait for GUI-subsystem apps when launched with &,
+          # so start it explicitly and read its real exit code.
+          $p = Start-Process -FilePath "dist\Flownex\Flownex.exe" `
+               -ArgumentList "--smoke-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Packaged app failed its smoke test" }
 
       - name: Build installer (.exe)
         shell: pwsh
