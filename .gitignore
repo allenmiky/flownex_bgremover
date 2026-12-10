@@ -22,6 +22,8 @@ input.png
 input_nobg.png
 *_nobg.png
 *_nobg.webp
+# ...except the app logo, which is a real build asset.
+!assets/flownex_logo_nobg.png
 output/
 test_photos/
 test_hair/
