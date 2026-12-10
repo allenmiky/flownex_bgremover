@@ -46,9 +46,12 @@ jobs:
         shell: pwsh
         run: |
           # PowerShell does not wait for GUI-subsystem apps when launched with &,
-          # so start it explicitly and read its real exit code.
+          # so start it explicitly and read its real exit code. A windowed build
+          # has no console, hence the report file.
+          $env:FLOWNEX_SMOKE_REPORT = "smoke-report.txt"
           $p = Start-Process -FilePath "dist\Flownex\Flownex.exe" `
                -ArgumentList "--smoke-test" -Wait -PassThru
+          if (Test-Path "smoke-report.txt") { Get-Content "smoke-report.txt" }
           if ($p.ExitCode -ne 0) { throw "Packaged app failed its smoke test" }
 
       - name: Build installer (.exe)

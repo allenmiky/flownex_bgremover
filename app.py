@@ -2113,6 +2113,27 @@ class MainWindow(QMainWindow):
         event.accept()
 
 
+def _smoke_report(message: str) -> None:
+    """Report a smoke-test result even when the build has no console.
+
+    A windowed Windows build has sys.stdout = None, so a plain print() would
+    crash instead of reporting. Set FLOWNEX_SMOKE_REPORT to also write a file
+    that CI can read.
+    """
+    report = os.environ.get("FLOWNEX_SMOKE_REPORT")
+    if report:
+        try:
+            Path(report).write_text(message + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    stream = sys.stdout or sys.stderr
+    if stream is not None:
+        try:
+            print(message, file=stream)
+        except Exception:
+            pass
+
+
 def run_smoke_test() -> int:
     """Headless self-check used to verify the packaged build.
 
@@ -2128,10 +2149,10 @@ def run_smoke_test() -> int:
         result = remove(source.getvalue(), session=new_session("u2netp"))
         if not result:
             raise RuntimeError("background removal returned no data")
-        print("SMOKE OK")
+        _smoke_report("SMOKE OK")
         return 0
-    except Exception as exc:  # noqa: BLE001 - we want the reason printed
-        print(f"SMOKE FAILED: {exc}")
+    except Exception as exc:  # noqa: BLE001 - we want the reason reported
+        _smoke_report(f"SMOKE FAILED: {exc}")
         return 1
 
 
