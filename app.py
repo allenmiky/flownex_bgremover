@@ -2113,12 +2113,26 @@ class MainWindow(QMainWindow):
         event.accept()
 
 
+def _ensure_std_streams() -> None:
+    """Give libraries a valid stdout/stderr in windowed builds.
+
+    A PyInstaller windowed app on Windows has sys.stdout and sys.stderr set to
+    None. Model download helpers (tqdm/pooch) write progress there and would
+    crash with "'NoneType' object has no attribute 'write'".
+    """
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(
+                sys,
+                name,
+                open(os.devnull, "w", encoding="utf-8", errors="ignore"),
+            )
+
+
 def _smoke_report(message: str) -> None:
     """Report a smoke-test result even when the build has no console.
 
-    A windowed Windows build has sys.stdout = None, so a plain print() would
-    crash instead of reporting. Set FLOWNEX_SMOKE_REPORT to also write a file
-    that CI can read.
+    Set FLOWNEX_SMOKE_REPORT to also write a file that CI can read.
     """
     report = os.environ.get("FLOWNEX_SMOKE_REPORT")
     if report:
@@ -2126,12 +2140,10 @@ def _smoke_report(message: str) -> None:
             Path(report).write_text(message + "\n", encoding="utf-8")
         except OSError:
             pass
-    stream = sys.stdout or sys.stderr
-    if stream is not None:
-        try:
-            print(message, file=stream)
-        except Exception:
-            pass
+    try:
+        print(message, file=sys.stdout or sys.stderr)
+    except Exception:
+        pass
 
 
 def run_smoke_test() -> int:
@@ -2157,6 +2169,7 @@ def run_smoke_test() -> int:
 
 
 def main() -> int:
+    _ensure_std_streams()
     if "--smoke-test" in sys.argv:
         return run_smoke_test()
     app = QApplication(sys.argv)
